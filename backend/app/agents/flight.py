@@ -1,6 +1,7 @@
 from app.agents.common import generate
 from app.services.travel_data import airport_lookup, airline_lookup
 
+
 def flight_agent(state: dict) -> dict:
     import asyncio
     destination = state.get("trip_constraints", {}).get("destination", "")
