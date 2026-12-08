@@ -53,7 +53,7 @@ jobs:
       EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME }}
       ECR_BACKEND_REPOSITORY: ${{ vars.ECR_BACKEND_REPOSITORY }}
       ECR_FRONTEND_REPOSITORY: ${{ vars.ECR_FRONTEND_REPOSITORY }}
-      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       VELONA_API_KEY: ${{ secrets.VELONA_API_KEY }}
     steps:
       - name: Checkout
@@ -66,7 +66,6 @@ jobs:
           test -n "$EKS_CLUSTER_NAME" || { echo 'Missing repository variable EKS_CLUSTER_NAME'; exit 1; }
           test -n "$ECR_BACKEND_REPOSITORY" || { echo 'Missing repository variable ECR_BACKEND_REPOSITORY'; exit 1; }
           test -n "$ECR_FRONTEND_REPOSITORY" || { echo 'Missing repository variable ECR_FRONTEND_REPOSITORY'; exit 1; }
-          test -n "$AWS_ROLE_ARN" || { echo 'Missing repository variable AWS_ROLE_ARN'; exit 1; }
           test -n "$VELONA_API_KEY" || { echo 'Missing repository secret VELONA_API_KEY. This uploaded code uses the Velona gateway.'; exit 1; }
 
       - name: Configure AWS credentials with GitHub OIDC
