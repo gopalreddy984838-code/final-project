@@ -1,0 +1,4 @@
+[
+  {"id":"japan-7-days","question":"Plan a 7 day Japan travel itinerary under INR 200000 with hotels and flights","reference_facts":["7 day","Japan","budget"]},
+  {"id":"weather-only","question":"What should I pack for a trip to Tokyo? Include weather considerations","reference_facts":["Tokyo","weather"]}
+]
