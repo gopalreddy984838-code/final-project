@@ -1,6 +1,6 @@
 variable "aws_region" {
   type    = string
-  default = "ap-south-1"
+  default = "ap-south-2"
 }
 variable "project_name" {
   type    = string
@@ -24,7 +24,7 @@ variable "kubernetes_version" {
 }
 variable "node_instance_types" {
   type    = list(string)
-  default = ["t3.medium"]
+  default = ["m7i-flex.large"]
 }
 variable "desired_nodes" {
   type    = number
