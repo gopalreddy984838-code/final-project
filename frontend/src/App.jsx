@@ -91,6 +91,132 @@ function MarkdownContent({ content }) {
 
     if (/^\s*>/.test(line)) {
       const quote = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
-      output.push(<blockquote className="md-quote" key={`quote-${i}`}>{quote.map((q, n) => <p key={n}>{renderInline(q)}</p>)}</blockquote>);
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        quote.push(lines[i].replace(/^\s*>\s?/, ''));
+        i += 1;
+      }
+      output.push(
+        <blockquote className="md-quote" key={`quote-${i}`}>
+          {quote.map((quoteLine, quoteIndex) => (
+            <p key={quoteIndex}>{renderInline(quoteLine)}</p>
+          ))}
+        </blockquote>
+      );
       continue;
+    }
+
+    if (/^\s*([-*+]\s+|\d+\.\s+)/.test(line)) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      const items = [];
+      while (i < lines.length && /^\s*([-*+]\s+|\d+\.\s+)/.test(lines[i])) {
+        const raw = lines[i++].replace(/^\s*(?:[-*+]\s+|\d+\.\s+)/, '');
+        const task = raw.match(/^\[([ xX])\]\s*(.*)$/);
+        const id = taskIndex++;
+        items.push(task
+          ? <li className="md-task" key={id}><label><input type="checkbox" checked={checked[id] ?? (task[1].toLowerCase() === 'x')} onChange={e => setChecked(old => ({ ...old, [id]: e.target.checked }))} /><span className={(checked[id] ?? (task[1].toLowerCase() === 'x')) ? 'is-checked' : ''}>{renderInline(task[2])}</span></label></li>
+          : <li key={id}>{renderInline(raw)}</li>);
+      }
+      const ListTag = ordered ? 'ol' : 'ul';
+      output.push(<ListTag className="md-list" key={`list-${i}`}>{items}</ListTag>);
+      continue;
+    }
+
+    // Join consecutive ordinary lines into one paragraph.
+    const paragraph = [line.trim()];
+    i += 1;
+    while (i < lines.length && lines[i].trim() &&
+      !/^(#{1,6}\s|\s*>|\s*([-*+]\s+|\d+\.\s+)|```)/.test(lines[i]) &&
+      !(lines[i].includes('|') && i + 1 < lines.length && isTableDivider(lines[i + 1])) &&
+      !/^\s*(---+|\*\s*\*\s*\*|___+)\s*$/.test(lines[i])) {
+      paragraph.push(lines[i].trim());
+      i += 1;
+    }
+    output.push(<p className="md-paragraph" key={`p-${i}`}>{renderInline(paragraph.join(' '))}</p>);
+  }
+
+  return <div className="markdown-body">{output}</div>;
+}
+
+function ResultSection({ title, content, defaultOpen = false }) {
+  if (!content) return null;
+  return <details className="result-section" open={defaultOpen}>
+    <summary>{title}</summary>
+    <MarkdownContent content={content} />
+  </details>;
+}
+
+export default function App() {
+  const [query, setQuery] = useState('Plan a 3-day trip to Goa for two people with a moderate budget.');
+  const [result, setResult] = useState(null);
+  const [threadId, setThreadId] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function request(path, body) {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_BASE}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+      setResult(data);
+      setThreadId(data.thread_id || data.result?.thread_id || '');
+    } catch (e) {
+      setError(e.message || 'Request failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const payload = result?.result || {};
+  const approval = payload.approval;
+  const finalResponse = payload.final_response;
+
+  return <main className="page">
+    <header>
+      <div className="eyebrow">WAYPOINT AI</div>
+      <h1>Your next trip, planned intelligently.</h1>
+      <p>Multi-agent travel planning powered by FastAPI and LangGraph.</p>
+    </header>
+
+    <section className="panel">
+      <label htmlFor="query">Where would you like to go?</label>
+      <textarea id="query" rows="4" value={query} onChange={e => setQuery(e.target.value)} />
+      <button disabled={loading || query.trim().length < 8} onClick={() => request('/travel/plan', { user_id: 'guest', query })}>
+        {loading ? 'Planning…' : 'Create travel plan'}
+      </button>
+      {error && <p className="error">{error}</p>}
+    </section>
+
+    {result && <section className="panel output">
+      <div className="status">Status: {result.status || 'Response received'}</div>
+
+      {approval && <div className="approval">
+        <h2>Approval required</h2>
+        <p>{approval.question || 'Review the proposed plan before continuing.'}</p>
+        <MarkdownContent content={approval.draft_itinerary || ''} />
+        <label htmlFor="feedback">Optional feedback</label>
+        <textarea id="feedback" rows="2" placeholder="Tell the planner what you would like to change" value={feedback} onChange={e => setFeedback(e.target.value)} />
+        <div className="actions">
+          <button onClick={() => request('/travel/approve', { thread_id: threadId, approved: true, feedback })} disabled={loading}>Approve plan</button>
+          <button className="secondary" onClick={() => request('/travel/approve', { thread_id: threadId, approved: false, feedback })} disabled={loading}>Request changes</button>
+        </div>
+      </div>}
+
+      {finalResponse && <ResultSection title="Final travel plan" content={finalResponse} defaultOpen={!approval} />}
+      {payload.itinerary && <ResultSection title="Detailed itinerary" content={payload.itinerary} />}
+      {payload.flight_results && <ResultSection title="Flight planning" content={payload.flight_results} />}
+      {payload.hotel_results && <ResultSection title="Accommodation" content={payload.hotel_results} />}
+      {payload.budget_results && <ResultSection title="Budget analysis" content={payload.budget_results} />}
+      {!approval && !finalResponse && !payload.itinerary && !payload.flight_results && !payload.hotel_results && !payload.budget_results &&
+        <pre className="json-fallback">{JSON.stringify(payload, null, 2)}</pre>}
+    </section>}
+
+    <footer><a href={`${API_BASE.replace(/\/api\/v1$/, '')}/docs`} target="_blank" rel="noreferrer">Backend API documentation</a></footer>
+  </main>;
+}
