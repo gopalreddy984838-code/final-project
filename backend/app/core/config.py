@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     # LLM
-    velona_api_key: str
+    velona_api_key: str = ""
     velona_model: str = "openai/gpt-oss-20b"
     llm_timeout_seconds: int = 120
     llm_max_retries: int = 2
