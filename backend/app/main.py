@@ -3,6 +3,8 @@ import logging
 import time
 import uuid
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,29 +26,43 @@ logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
-initialize_observability()
+
+# --------------------------------------------------
+# APPLICATION LIFESPAN
+# --------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    logger.info("Starting Travel Planning AI")
+
+    # Initialize optional telemetry safely
+    initialize_observability()
+
+    logger.info("Application startup completed")
+
+    try:
+        yield
+
+    finally:
+        logger.info("Application shutdown started")
+
+        shutdown_observability()
+
+        logger.info("Application shutdown completed")
+
+
+# --------------------------------------------------
+# FASTAPI APPLICATION
+# --------------------------------------------------
 
 app = FastAPI(
     title=settings.app_name,
     version="1.1.0",
     description="LangGraph multi-agent travel planning API",
+    lifespan=lifespan,
 )
 
-# --------------------------------------------------
-# LOGFIRE INSTRUMENTATION
-# --------------------------------------------------
-
-try:
-    from app.core.observability import _logfire
-
-    if _logfire is not None:
-        _logfire.instrument_fastapi(app)
-
-except Exception:
-    logger.exception(
-        "Logfire FastAPI instrumentation unavailable; "
-        "middleware spans remain active"
-    )
 
 # --------------------------------------------------
 # CORS CONFIGURATION
@@ -65,6 +81,7 @@ app.add_middleware(
     expose_headers=["x-request-id"],
 )
 
+
 # --------------------------------------------------
 # REQUEST TELEMETRY MIDDLEWARE
 # --------------------------------------------------
@@ -74,7 +91,7 @@ async def request_telemetry(request: Request, call_next):
 
     request_id = request.headers.get(
         "x-request-id",
-        str(uuid.uuid4())
+        str(uuid.uuid4()),
     )
 
     start = time.perf_counter()
@@ -94,7 +111,7 @@ async def request_telemetry(request: Request, call_next):
 
             duration_ms = round(
                 (time.perf_counter() - start) * 1000,
-                2
+                2,
             )
 
             logger.info(
@@ -115,13 +132,6 @@ async def request_telemetry(request: Request, call_next):
             )
             raise
 
-# --------------------------------------------------
-# SHUTDOWN
-# --------------------------------------------------
-
-@app.on_event("shutdown")
-def flush_telemetry():
-    shutdown_observability()
 
 # --------------------------------------------------
 # API ROUTES
@@ -131,13 +141,14 @@ from app.api.routes import health, travel
 
 app.include_router(
     health.router,
-    prefix=settings.api_prefix
+    prefix=settings.api_prefix,
 )
 
 app.include_router(
     travel.router,
-    prefix=settings.api_prefix
+    prefix=settings.api_prefix,
 )
+
 
 # --------------------------------------------------
 # STARTUP INFORMATION
@@ -145,10 +156,10 @@ app.include_router(
 
 logger.info(
     "Application initialized successfully: %s",
-    settings.app_name
+    settings.app_name,
 )
 
 logger.info(
     "API prefix: %s",
-    settings.api_prefix
+    settings.api_prefix,
 )
