@@ -202,7 +202,6 @@ File: `backend/app/llm/gateway.py`
 - Each conversation has a **`thread_id`**. The backend gives one to the frontend, and the frontend sends it back when the user approves. This is how the graph can **pause and resume** the same trip.
 - The state (`TravelState`) keeps the messages, the user query, trip details, each agent's result, the draft itinerary, the approval and the final answer.
 
-> ⚠️ Memory is **in RAM**, so it is lost when the pod restarts. This is why the backend runs with **1 replica**. The project already has `langgraph-checkpoint-postgres` in the requirements and a `DATABASE_URL` setting, so moving to PostgreSQL is the next step (not done yet).
 
 ---
 
