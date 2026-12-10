@@ -14,8 +14,8 @@ class Settings(BaseSettings):
     # LLM
     velona_api_key: str = ""
     velona_model: str = "openai/gpt-oss-20b"
-    llm_timeout_seconds: int = 120
-    llm_max_retries: int = 2
+    llm_timeout_seconds: int = 250
+    llm_max_retries: int = 5
 
     # External APIs
     tavily_api_key: str = ""
