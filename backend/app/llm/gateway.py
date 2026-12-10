@@ -1,11 +1,11 @@
 
-"""Direct Velona AI integration with retries and observability."""
+"""Direct AI Credits integration using OpenAI-compatible Chat Completions."""
 
 import logging
 import time
 import httpx
 
-from openai import OpenAI
+from openai import OpenAI, APIStatusError
 
 from app.core.config import get_settings
 from app.core.observability import observe_generation, record_event
@@ -31,6 +31,8 @@ class VelonaService:
         self.client = client or OpenAI(
             api_key=self.settings.velona_api_key,
             base_url="https://api.aicredits.in/v1",
+            timeout=self.settings.llm_timeout_seconds,
+            max_retries=0,
             http_client=httpx.Client(
                 follow_redirects=True,
                 timeout=self.settings.llm_timeout_seconds,
@@ -52,7 +54,7 @@ class VelonaService:
             "velona.generate",
             model=model,
             metadata={
-                "llm.provider": "velona",
+                "llm.provider": "aicredits",
                 "llm.model": model,
             },
         ) as generation:
@@ -65,81 +67,96 @@ class VelonaService:
 
                 try:
 
-                    turns = []
+                    messages = []
 
                     if system:
-                        turns.append({
+                        messages.append({
                             "role": "system",
                             "content": system,
                         })
 
-                    turns.append({
+                    messages.append({
                         "role": "user",
                         "content": prompt,
                     })
 
-                    response = self.client.post(
-                        "/inference/run",
-                        cast_to=httpx.Response,
-                        body={
-                            "model": model,
-                            "turns": turns,
-                        },
+                    # OpenAI-compatible Chat Completions API
+                    response = self.client.chat.completions.create(
+                        model=model,
+                        messages=messages,
+                        temperature=temperature,
                     )
 
-                    response.raise_for_status()
+                    output = response.choices[0].message.content
 
-                    result = response.json()
-
-                    output = result["data"]["output"]
-
-                    if not output:
+                    if not output or not isinstance(output, str):
                         raise ValueError(
-                            "Velona returned an empty response"
-                        )
-
-                    if not isinstance(output, str):
-                        raise ValueError(
-                            "Unexpected Velona output format"
+                            "AI Credits returned an empty or invalid response"
                         )
 
                     if generation is not None:
                         generation.update(output=output)
 
+                    duration_ms = round(
+                        (time.perf_counter() - started) * 1000
+                    )
+
                     record_event(
                         "velona.completed",
                         model=model,
-                        duration_ms=round(
-                            (time.perf_counter() - started) * 1000
-                        ),
+                        duration_ms=duration_ms,
+                    )
+
+                    logger.info(
+                        "AI Credits generation completed in %s ms",
+                        duration_ms,
                     )
 
                     return output
+
+                except APIStatusError as exc:
+
+                    last_error = exc
+
+                    status_code = exc.status_code
+
+                    logger.error(
+                        "AI Credits API error: status=%s, attempt=%s/%s",
+                        status_code,
+                        attempt + 1,
+                        self.settings.llm_max_retries + 1,
+                    )
+
+                    # Do not retry permanent client errors.
+                    if status_code not in (408, 429, 500, 502, 503, 504):
+                        break
 
                 except Exception as exc:
 
                     last_error = exc
 
                     logger.warning(
-                        "Velona request failed (attempt %s/%s): %s",
+                        "AI Credits request failed (attempt %s/%s): %s",
                         attempt + 1,
                         self.settings.llm_max_retries + 1,
                         exc,
                     )
 
-                    if attempt < self.settings.llm_max_retries:
-                        time.sleep(min(2 ** attempt, 8))
+                if attempt < self.settings.llm_max_retries:
+                    time.sleep(min(2 ** attempt, 8))
+
+            duration_ms = round(
+                (time.perf_counter() - started) * 1000
+            )
 
             record_event(
                 "velona.failed",
                 model=model,
-                duration_ms=round(
-                    (time.perf_counter() - started) * 1000
-                ),
+                duration_ms=duration_ms,
             )
 
             raise LLMGatewayError(
-                "Velona request failed after retries"
+                "AI Credits request failed after retries"
             ) from last_error
 
     def close(self):
