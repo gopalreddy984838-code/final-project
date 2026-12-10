@@ -30,7 +30,7 @@ class VelonaService:
 
         self.client = client or OpenAI(
             api_key=self.settings.velona_api_key,
-            base_url="https://velona.in/gateway/v1",
+            base_url="https://api.aicredits.in/v1",
             http_client=httpx.Client(
                 follow_redirects=True,
                 timeout=self.settings.llm_timeout_seconds,
