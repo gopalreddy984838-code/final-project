@@ -85,7 +85,7 @@ class VelonaService:
                         model=model,
                         messages=messages,
                         temperature=temperature,
-                        max_tokens=2048
+                        max_tokens=4096
                     )
 
                     output = response.choices[0].message.content
