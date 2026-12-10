@@ -1,6 +1,7 @@
 
 from langfuse import Langfuse
 
+
 # Langfuse credentials
 LANGFUSE_PUBLIC_KEY = "pk-lf-cb4fb0a2-fb39-483a-9e96-7703d897f560"
 LANGFUSE_SECRET_KEY = "sk-lf-4febe691-2b61-42cb-8ef4-1a5bf94f61da"
